@@ -100,7 +100,8 @@ python scripts/exp08_firm_clustered_inference.py
 Run exp02 before exp07 to provide the original FT-Sinkhorn reference outputs.
 The reference and the same-hardware default rerun are kept as separate rows.
 The local grid halves or doubles the treatment-prediction or balance weight
-one at a time. Joint settings A–D use `(outcome, treatment, balance)` weights
+one at a time. The settings `joint_A` through `joint_D` correspond to joint
+settings A–D in Appendix B and use `(outcome, treatment, balance)` weights
 `(2, 0.10, 0.05)`, `(2, 0.10, 0.03)`, `(3, 0.10, 0.05)`, and
 `(1, 0.60, 0.20)`. The stability weight is 0.02 throughout. Settings may be
 run individually with `--settings`; completed fits can be summarized without

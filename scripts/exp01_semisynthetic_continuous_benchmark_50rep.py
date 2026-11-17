@@ -495,7 +495,7 @@ class DynamicLinear(nn.Module):
             raise ValueError(f"Unknown activation: {activation}")
 
     def forward(self, treatment: torch.Tensor, features: torch.Tensor) -> torch.Tensor:
-        b = self.basis(treatment)  # [batch, basis]
+        b = self.basis(treatment)
         weight_t = torch.einsum("bk,oik->boi", b, self.weight)
         bias_t = torch.einsum("bk,ok->bo", b, self.bias)
         out = torch.bmm(weight_t, features.unsqueeze(-1)).squeeze(-1) + bias_t
@@ -1304,7 +1304,7 @@ def main() -> None:
             "outcome_equation": "Y=true_tau*D+confounding_scale*h(X)+eps_Y",
             "constant_marginal_effect": float(args.true_tau),
         },
-        "design_guarantees": {
+        "design_settings": {
             "same_X_rows_across_replications": True,
             "same_data_for_all_methods_within_replication": True,
             "same_outer_folds_across_representation_specs_within_replication": True,
