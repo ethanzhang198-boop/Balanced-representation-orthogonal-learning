@@ -39,6 +39,15 @@ if str(PROJECT_ROOT) not in sys.path:
 SCRIPT_VERSION = "SEMISYNTHETIC_TRANSPORT_CORR045_50REP_20260810"
 DEFAULT_OUTPUT_NAME = "exp01_semisynthetic_continuous_benchmark_50rep"
 SCENARIO_ID = "semisynthetic_transport_corr045"
+SCENARIO_METADATA = {
+    "id": SCENARIO_ID,
+    "scenario_type": "stratified_covariate_transport",
+    "covariate_transform": "within-stratum permutation and shift",
+    "transport_strength": 0.75,
+    "corr_g_h_parameter": 0.45,
+    "kappa": 0.90,
+}
+TREATMENT_EQUATION = "D=clip(Phi((kappa*g(X)+eps_D)/sqrt(kappa^2+1)),1e-4,1-1e-4)"
 
 KAPPA = 0.90
 TRANSPORT_STRENGTH = 0.75
@@ -164,7 +173,7 @@ def summarize_scalar_effect(
             bool(float(ci_low) <= true_tau <= float(ci_high)) if has_ci else np.nan
         ),
         "ci_length": float(ci_high - ci_low) if has_ci else np.nan,
-        "sign_correct": bool(np.sign(estimate) == np.sign(true_tau)),
+        "sign_correct": np.nan if true_tau == 0 else bool(np.sign(estimate) == np.sign(true_tau)),
     }
 
 
@@ -1120,7 +1129,7 @@ def friedman_aligned_rank_postprocessing(
     ranks = rankdata(aligned.ravel(), method="average").reshape(aligned.shape)
     grand_mean_rank = (ranks.size + 1.0) / 2.0
     rank_sums = ranks.sum(axis=0)
-    denominator = float(np.square(ranks - grand_mean_rank).sum())
+    denominator = float(np.square(ranks - ranks.mean(axis=1, keepdims=True)).sum())
     if denominator <= 0.0:
         raise ValueError("Aligned-rank post-processing is undefined because all aligned values are tied.")
     statistic = float(
@@ -1166,8 +1175,6 @@ def validate_args(args: argparse.Namespace) -> None:
         raise ValueError("--folds must be at least 2")
     if not 0.0 < args.inner_valid_fraction < 0.5:
         raise ValueError("--inner-valid-fraction must lie between 0 and 0.5")
-    if args.true_tau == 0:
-        raise ValueError("--true-tau should be nonzero so sign accuracy is meaningful")
     if args.adrf_grid_size < 5:
         raise ValueError("--adrf-grid-size must be at least 5")
     if args.drnet_strata < 2:
@@ -1285,14 +1292,7 @@ def main() -> None:
         "script_path": str(Path(__file__).resolve()),
         "output_dir": str(output_dir),
         "args": vars(args),
-        "scenario": {
-            "id": SCENARIO_ID,
-            "scenario_type": "stratified_covariate_transport",
-            "covariate_transform": "within-stratum permutation and shift",
-            "transport_strength": TRANSPORT_STRENGTH,
-            "corr_g_h_parameter": CORR_G_H,
-            "kappa": KAPPA,
-        },
+        "scenario": SCENARIO_METADATA,
         "methods": {key: METHOD_LIBRARY[key] for key in args.methods},
         "data_generating_process": {
             "observed_reference_dataset_used": True,
@@ -1300,7 +1300,7 @@ def main() -> None:
             "sample_indices_saved_to": "dgp_sample_indices.npy",
             "scenario_feature_indices": design.scenario_feature_indices.tolist(),
             "scenario_feature_names": design.scenario_feature_names,
-            "treatment_equation": "D=Phi((kappa*g(X)+eps_D)/sqrt(kappa^2+1))",
+            "treatment_equation": TREATMENT_EQUATION,
             "outcome_equation": "Y=true_tau*D+confounding_scale*h(X)+eps_Y",
             "constant_marginal_effect": float(args.true_tau),
         },
@@ -1491,7 +1491,7 @@ def main() -> None:
             "Semi-synthetic continuous-treatment benchmark.",
         "Observed covariates are retained while treatment and outcome are generated.",
         f"The true constant marginal treatment effect is tau={args.true_tau}.",
-        "Treatment and outcome use a shared stratum-wise covariate-transport scenario with corr(g,h)=0.45.",
+        f"Scenario: {SCENARIO_METADATA}.",
         "All representation methods use fully cross-fitted fold-specific encoders.",
         f"This run uses {args.reps} Monte Carlo replications and {len(args.methods)} comparison methods.",
         f"The neural training budget is at most {args.epochs} epochs with inner early stopping.",
