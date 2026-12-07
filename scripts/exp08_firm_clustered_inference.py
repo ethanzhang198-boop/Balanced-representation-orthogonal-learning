@@ -3,12 +3,11 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import shutil
 import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 from sklearn.model_selection import KFold
-
-import exp04_treatment_margin_decomposition as margins
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,12 +43,17 @@ def validate_predictions(predictions, Y, folds):
 
 
 def main():
+    import exp04_treatment_margin_decomposition as margins
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--margin-output", type=Path, default=ROOT/"outputs/exp04_treatment_margin_decomposition")
     parser.add_argument("--output-dir", type=Path, default=ROOT/"outputs/exp08_firm_clustered_inference")
+    parser.add_argument("--write-bootstrap-reference", action="store_true",
+                        help="Save the local Table 9 and 11 reference files alongside clustered_results.csv.")
     args = parser.parse_args()
     cfg = margins.Config()
     raw = margins.load_raw_panel(cfg)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
     rows = []
     for specification in ["baseline_continuous", "extensive_margin", "intensive_margin"]:
         frame, _ = margins.margin_design(raw, cfg, specification)
@@ -60,18 +64,31 @@ def main():
         folds = np.zeros(len(Y), dtype=int)
         for fold, (_, test) in enumerate(KFold(3, shuffle=True, random_state=42).split(Y), 1):
             folds[test] = fold
+        if args.write_bootstrap_reference:
+            ordered[["stkcd", "year", "anchor_key"]].to_csv(
+                args.output_dir / f"{specification}_ordered_keys.csv", index=False,
+            )
         if specification == "baseline_continuous":
             rows.append({"specification": specification, "method": "OLS",
                          **compare_fit(Y, D, groups, X=bundle["x_all"])})
         for method, folder in [("Raw-X DML", "raw_x"), ("BROL-DML", "brol_ft_sinkhorn")]:
-            path = args.margin_output/"runs"/specification/folder/"oof_nuisance.csv"
+            run_dir = args.margin_output / "runs" / specification / folder
+            if folder == "brol_ft_sinkhorn" and not run_dir.is_dir():
+                run_dir = run_dir.with_name("ft_sinkhorn")
+            path = run_dir / "oof_nuisance.csv"
             predictions = pd.read_csv(path)
             validate_predictions(predictions, Y, folds)
+            if args.write_bootstrap_reference:
+                shutil.copyfile(path, args.output_dir / f"{specification}_{folder}_oof.csv")
+                if folder == "brol_ft_sinkhorn":
+                    shutil.copyfile(run_dir / "fold_audit.csv",
+                                    args.output_dir / f"{specification}_{folder}_fold_audit.csv")
             result = compare_fit(Y, D, groups, predictions.y_hat_oof, predictions.t_hat_oof)
             rows.append({"specification": specification, "method": method, **result})
     table = pd.DataFrame(rows)
-    args.output_dir.mkdir(parents=True, exist_ok=True)
     table.to_csv(args.output_dir/"clustered_results.csv", index=False)
+    if args.write_bootstrap_reference:
+        shutil.copyfile(args.margin_output / "run_protocol.json", args.output_dir / "run_protocol.json")
     print(table.to_string(index=False))
 
 

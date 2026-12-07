@@ -110,3 +110,60 @@ retraining using `--summarize-only` and the same setting list.
 Run exp04 before exp08. Clustered covariance is calculated by firm with the
 finite-sample covariance correction and asymptotic normal p-values
 (`use_t=False`), retaining the saved predictions and point estimates.
+
+## Third-round inference and figures
+
+Place the licensed input workbooks specified in `src/config.py` in `data/`.
+Run exp02, exp04, exp05, and exp06 to produce the local inputs below, or use the
+corresponding archived runs. The scripts use the original observation-level
+cross-fitting roles. In the firm-pairs bootstrap, firms are drawn with
+replacement and all observations for each selected firm are carried into the
+resample. Every copy of an observation inherits its original fitting and
+validation roles. The reported interval is the 95% bootstrap-t interval,
+studentized using firm-clustered standard errors.
+
+Generate the local reference files from exp04 and recompute the ablation
+inference (Table 5), the spline Wald test (Section 6.2), effect magnitudes
+(Table 10), and placebo statistics (Section 6.3 and Table 12).
+
+```sh
+python scripts/exp08_firm_clustered_inference.py --write-bootstrap-reference --output-dir outputs/revision2_m2_cluster_inference
+python scripts/revision3_statistical_updates.py
+```
+
+The BROL refits used Python 3.11.15, PyTorch 2.11.0 with CUDA 12.8, and an
+effective CUDA device size of 26 multiprocessors. On the RTX 4090 D installation
+used for the revision, the MPS wrapper checks that this launch geometry
+matches the original. Use the same verified environment for the BROL
+preflight and bootstrap. The Table 9 reference check compares archived
+nuisance predictions and retrained estimates at the manuscript's precision.
+
+```sh
+ref=outputs/revision2_m2_cluster_inference
+run=outputs/revision3_table9_firm_bootstrap_299
+bash scripts/run_brol_cloud_mps26.sh python scripts/revision3_torch_version_check.py --reference "$ref" --output "$run/table9_check.json" --environment-output "$run/environment.json"
+bash scripts/run_brol_cloud_mps26.sh python scripts/revision3_firm_bootstrap.py --table9-check "$run/table9_check.json" --environment "$run/environment.json" --table9-roles "$ref/baseline_continuous_brol_ft_sinkhorn_oof.csv" --output "$run/results" --draws 299
+python scripts/revision3_table9_raw_x_bootstrap.py --brol-results "$run/results" --table9-results "$ref/clustered_results.csv" --raw-x-oof "$ref/baseline_continuous_raw_x_oof.csv" --output outputs/revision3_table9_raw_x_bootstrap_299/results
+python scripts/revision3_table9_ols_bootstrap.py
+```
+
+Table 11 uses the extensive and intensive margins, each with Raw-X DML and
+BROL-DML. The preflight verifies the four reference coefficients and the run
+then produces 299 draws per specification. The two methods share the same
+firm draws within each margin.
+
+```sh
+bash scripts/run_brol_cloud_mps26.sh python scripts/revision3_table11_firm_bootstrap.py preflight --reference "$ref"
+bash scripts/run_brol_cloud_mps26.sh python scripts/revision3_table11_firm_bootstrap.py run --reference "$ref"
+```
+
+Figure 4 can be rendered with pointwise firm-clustered intervals and the
+clustered joint Wald test using saved spline residuals. Figure 5 uses the
+100 saved placebo estimates. Both figure scripts require Times New Roman
+to be installed on the system. Use `--run-dir` to point to an archived
+run with a different directory layout.
+
+```sh
+python scripts/revision3_plot_rcs.py
+python scripts/revision3_plot_placebo.py
+```

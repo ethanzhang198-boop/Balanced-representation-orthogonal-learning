@@ -1,0 +1,4 @@
+* text=auto eol=lf
+# These files are byte-hashed by the archived Table 9 run manifests.
+scripts/revision3_firm_bootstrap_timing.py -text
+scripts/revision3_table9_bootstrap_folds.py -text
